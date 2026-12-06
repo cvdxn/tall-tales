@@ -443,6 +443,8 @@ $("#app").addEventListener("click", async e => {
 });
 
 render();
+  const prefill = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
+if (prefill) view = "join";
 </script>
 </body>
 </html>
