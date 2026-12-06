@@ -242,7 +242,11 @@ const H = {
         votes: {}, verdict: null, correct: null, pointTo: null });
     }
   },
-
+  async copyLink(){
+    const url = location.origin + location.pathname + "?room=" + roomCode;
+    try { await navigator.clipboard.writeText(url); notice = "Invite link copied. Send it to your friends."; }
+    catch (e) { notice = "Copy this link: " + url; }
+  },
   async leave(){ leave(); }
 };
 
