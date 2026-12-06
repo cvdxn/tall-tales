@@ -296,12 +296,13 @@ function onlineMenuHTML(){
 }
 function joinHTML(){
   return `<div class="box"><h2 class="ttl">JOIN A ROOM</h2>
-    <p class="lbl">ROOM CODE</p><input id="jc" maxlength="4" placeholder="ABCD" style="text-transform:uppercase">
+    <p class="lbl">ROOM CODE</p><input id="jc" maxlength="4" placeholder="ABCD" value="${esc(prefill)}" style="text-transform:uppercase">
     <p class="lbl">YOUR NAME</p><input id="jn" maxlength="12" placeholder="YOUR NAME">
     <div class="row" style="margin-top:14px">
       <button class="btn pink" data-act="joinGo">JOIN</button>
       <button class="btn ghost" data-act="online">BACK</button>
     </div></div>`;
+}
 }
 function lobbyHTML(){
   const max = S.mode === "teams" ? 4 : 2;
