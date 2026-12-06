@@ -34,6 +34,7 @@ body{background:var(--bg);background-image:radial-gradient(#241a45 1.2px,transpa
 .opt.on{background:var(--grn);color:#052a20;border-color:var(--blk)}
 input,textarea{width:100%;font-family:VT323,monospace;font-size:24px;color:var(--ink);background:var(--bg);border:3px solid var(--ink);padding:8px 12px;margin:4px 0 8px;border-radius:0}
 input:focus,textarea:focus{outline:3px solid var(--yel);outline-offset:1px}
+input[readonly]{font-size:20px;color:var(--yel);cursor:text}
 textarea{min-height:120px;resize:vertical}
 .claim{font-size:28px;line-height:1.25;background:var(--bg);border-left:6px solid var(--grn);padding:14px 16px;margin:14px 0}
 .hud{display:flex;gap:10px;margin-top:18px}
@@ -223,7 +224,7 @@ const H = {
     connect();
   },
 
-   async copyLink(){
+  async copyLink(){
     const url = location.origin + location.pathname + "?room=" + roomCode;
     const box = document.createElement("textarea");
     box.value = url;
@@ -378,20 +379,6 @@ function lobbyHTML(){
     ${slots}
     ${invite}
     <div class="row" style="margin-top:14px">${start}<button class="btn ghost" data-act="leave">LEAVE</button></div>
-  </div>`;
-}
-  }
-  const start = amHost
-    ? `<button class="btn" data-act="hostStart" ${S.players.length !== max ? "disabled" : ""}>START</button>`
-    : `<p class="muted">Waiting for the host to start.</p>`;
-  const copy = amHost ? `<button class="btn" data-act="copyLink">COPY INVITE LINK</button>` : "";
-  return `<div class="box">
-    <p class="lbl">ROOM CODE</p>
-    <div class="code">${esc(roomCode)}</div>
-    <p class="muted" style="text-align:center">Send friends the invite link. It opens the join screen with the code filled in.</p>
-    <p class="lbl">${S.mode === "teams" ? "2 VS 2" : "1 VS 1"} · ${S.judge === "ai" ? "AI JUDGE" : "PEOPLE JUDGE"} · ${S.rounds} ROUND${S.rounds > 1 ? "S" : ""} EACH</p>
-    ${slots}
-    <div class="row" style="margin-top:14px">${start}${copy}<button class="btn ghost" data-act="leave">LEAVE</button></div>
   </div>`;
 }
 function hudHTML(){
