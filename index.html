@@ -56,21 +56,25 @@ textarea{min-height:120px;resize:vertical}
 <div id="app"></div>
 
 <script>
-/* ===== SETUP: paste your two values from Supabase here (see README) ===== */
+/* ===== SETUP: paste your two values from Supabase here ===== */
 const SUPABASE_URL = "https://jnwdpujwxhbjqkljkzwi.supabase.co/rest/v1/";
 const SUPABASE_ANON_KEY = "sb_publishable_A6HjjjR6tzEdTIZvrBY8Tg_AvjwrwDz";
-/* ======================================================================== */
+/* ========================================================== */
 
-const sb = (SUPABASE_URL.startsWith("http") && window.supabase)
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const sb = (SUPABASE_URL.startsWith("https://") && window.supabase)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    })
+  : null;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MYID = Math.random().toString(36).slice(2, 10);
 const CODES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const prefill = (new URLSearchParams(location.search).get("room") || "").toUpperCase().slice(0, 4);
 
 let channel = null, online = false, roomCode = null;
-let S = null, view = "title", busy = false, notice = "";
+let S = null, view = prefill ? "join" : "title", busy = false, notice = "";
 const cfg = { mode: "1v1", judge: "ai", rounds: 2 };
 
 /* ---------- game rules ---------- */
@@ -78,7 +82,10 @@ function orderOf(players){
   const a = players.map((_, i) => i).filter(i => players[i].team === 0);
   const b = players.map((_, i) => i).filter(i => players[i].team === 1);
   const o = [], n = Math.max(a.length, b.length);
-  for (let k = 0; k < n; k++){ if (a[k] !== undefined) o.push(a[k]); if (b[k] !== undefined) o.push(b[k]); }
+  for (let k = 0; k < n; k++){
+    if (a[k] !== undefined) o.push(a[k]);
+    if (b[k] !== undefined) o.push(b[k]);
+  }
   return o;
 }
 function newGame(players, host){
@@ -95,25 +102,30 @@ function sideName(st, s){
     const m = st.players.filter(p => String(p.team) === s).map(p => p.name).join(" & ");
     return (s === "0" ? "ALPHA" : "BETA") + (m ? ": " + m : "");
   }
-  const p = st.players[+s]; return p ? p.name : "?";
+  const p = st.players[+s];
+  return p ? p.name : "?";
 }
 function coin(){ return Math.random() < 0.6 ? "believe" : "doubt"; }
 
 async function askAI(story){
   try {
     const res = await fetch("/.netlify/functions/judge", {
-      method: "POST", headers: { "content-type": "application/json" },
+      method: "POST",
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ story })
     });
     if (!res.ok) return coin();
     const data = await res.json();
     return data.verdict === "believe" ? "believe" : "doubt";
-  } catch (e) { return coin(); }
+  } catch (e) {
+    return coin();
+  }
 }
 
 /* ---------- networking (Supabase) ---------- */
 async function commit(next){
-  S = next; render();
+  S = next;
+  render();
   if (online && roomCode){
     const { error } = await sb.from("rooms").update({ state: S }).eq("code", roomCode);
     if (error){ notice = "Couldn't save that move. Check your connection."; render(); }
@@ -131,7 +143,10 @@ function leave(){
   channel = null; online = false; S = null; roomCode = null; view = "title";
 }
 function requireSb(){
-  if (!sb){ notice = "Online play isn't set up yet. Add your Supabase URL and key to index.html."; return false; }
+  if (!sb){
+    notice = "Online play isn't set up yet. Add your Supabase URL and key to index.html.";
+    return false;
+  }
   return true;
 }
 
@@ -171,10 +186,16 @@ const H = {
     const name = ($("#hn").value.trim() || "HOST").slice(0, 12).toUpperCase();
     const code = Array.from({ length: 4 }, () => CODES[Math.floor(Math.random() * CODES.length)]).join("");
     const fresh = newGame([{ id: MYID, name, team: 0 }], MYID);
-    fresh.phase = "lobby"; fresh.order = [];
+    fresh.phase = "lobby";
+    fresh.order = [];
     const { error } = await sb.from("rooms").insert({ code, state: fresh });
-    if (error){ notice = "Couldn't create a room. Check the Supabase setup."; return; }
-    roomCode = code; online = true; S = fresh;
+    if (error){
+      notice = "Couldn't create a room: " + error.message;
+      return;
+    }
+    roomCode = code;
+    online = true;
+    S = fresh;
     connect();
   },
 
@@ -190,11 +211,26 @@ const H = {
     if (cur.phase !== "lobby"){ notice = "That game has already started."; return; }
     const already = cur.players.some(p => p.id === MYID);
     if (!already && cur.players.length >= max){ notice = "That room is full."; return; }
-    const players = already ? cur.players : [...cur.players,
-      { id: MYID, name, team: cur.mode === "teams" ? cur.players.length % 2 : cur.players.length }];
-    roomCode = code; online = true; S = { ...cur, players };
+    const players = already ? cur.players : [...cur.players, {
+      id: MYID,
+      name,
+      team: cur.mode === "teams" ? cur.players.length % 2 : cur.players.length
+    }];
+    roomCode = code;
+    online = true;
+    S = { ...cur, players };
     await sb.from("rooms").update({ state: S }).eq("code", code);
     connect();
+  },
+
+  async copyLink(){
+    const url = location.origin + location.pathname + "?room=" + roomCode;
+    try {
+      await navigator.clipboard.writeText(url);
+      notice = "Invite link copied. Send it to your friends.";
+    } catch (e) {
+      notice = "Copy this link: " + url;
+    }
   },
 
   async hostStart(){
@@ -207,7 +243,8 @@ const H = {
   async submit(d){
     const t = tellerIdx(S);
     if (online && S.players[t].id !== MYID) return;
-    const text = ($("#story") ? $("#story").value.trim() : "");
+    const box = $("#story");
+    const text = box ? box.value.trim() : "";
     if (!text){ notice = "Write your story first."; return; }
     if (S.judge === "ai"){
       await commit({ ...S, story: text, declared: d.d, phase: "judging", votes: {} });
@@ -242,11 +279,7 @@ const H = {
         votes: {}, verdict: null, correct: null, pointTo: null });
     }
   },
-  async copyLink(){
-    const url = location.origin + location.pathname + "?room=" + roomCode;
-    try { await navigator.clipboard.writeText(url); notice = "Invite link copied. Send it to your friends."; }
-    catch (e) { notice = "Copy this link: " + url; }
-  },
+
   async leave(){ leave(); }
 };
 
@@ -272,13 +305,15 @@ function howtoHTML(){
     <p>2. The judges (the AI or the other people) decide whether they believe it.</p>
     <p>3. Fool the judges and the storyteller scores. Catch the lie and the judges score.</p>
     <p>In 2 VS 2, teams take turns telling and judging. Most points wins.</p>
-    <div class="row"><button class="btn ghost" data-act="title">BACK</button></div></div>`;
+    <div class="row"><button class="btn ghost" data-act="title">BACK</button></div>
+  </div>`;
 }
 function setupHTML(isOnline){
   const n = cfg.mode === "teams" ? 4 : 2;
   const names = isOnline
     ? `<input id="hn" maxlength="12" placeholder="YOUR NAME">`
-    : Array.from({ length: n }, (_, i) => `<input id="n${i}" maxlength="12" placeholder="PLAYER ${i + 1}">`).join("");
+    : Array.from({ length: n }, (_, i) =>
+        `<input id="n${i}" maxlength="12" placeholder="PLAYER ${i + 1}">`).join("");
   return `<div class="box">
     <h2 class="ttl">${isOnline ? "HOST A ROOM" : "LOCAL GAME"}</h2>
     <p class="lbl">MODE</p>${opts("mode", [["1v1", "1 VS 1"], ["teams", "2 VS 2"]])}
@@ -288,25 +323,31 @@ function setupHTML(isOnline){
     <div class="row" style="margin-top:14px">
       <button class="btn" data-act="${isOnline ? "hostCreate" : "startLocal"}">${isOnline ? "CREATE ROOM" : "START GAME"}</button>
       <button class="btn ghost" data-act="${isOnline ? "online" : "title"}">BACK</button>
-    </div></div>`;
+    </div>
+  </div>`;
 }
 function onlineMenuHTML(){
-  return `<div class="box"><h2 class="ttl">PLAY ONLINE</h2>
+  return `<div class="box">
+    <h2 class="ttl">PLAY ONLINE</h2>
     <div class="stack">
       <button class="btn" data-act="goHost">HOST A ROOM</button>
       <button class="btn pink" data-act="goJoin">JOIN A ROOM</button>
       <button class="btn ghost" data-act="title">BACK</button>
-    </div></div>`;
+    </div>
+  </div>`;
 }
 function joinHTML(){
-  return `<div class="box"><h2 class="ttl">JOIN A ROOM</h2>
-    <p class="lbl">ROOM CODE</p><input id="jc" maxlength="4" placeholder="ABCD" value="${esc(prefill)}" style="text-transform:uppercase">
-    <p class="lbl">YOUR NAME</p><input id="jn" maxlength="12" placeholder="YOUR NAME">
+  return `<div class="box">
+    <h2 class="ttl">JOIN A ROOM</h2>
+    <p class="lbl">ROOM CODE</p>
+    <input id="jc" maxlength="4" placeholder="ABCD" value="${esc(prefill)}" style="text-transform:uppercase">
+    <p class="lbl">YOUR NAME</p>
+    <input id="jn" maxlength="12" placeholder="YOUR NAME">
     <div class="row" style="margin-top:14px">
       <button class="btn pink" data-act="joinGo">JOIN</button>
       <button class="btn ghost" data-act="online">BACK</button>
-    </div></div>`;
-}
+    </div>
+  </div>`;
 }
 function lobbyHTML(){
   const max = S.mode === "teams" ? 4 : 2;
@@ -320,12 +361,14 @@ function lobbyHTML(){
   const start = amHost
     ? `<button class="btn" data-act="hostStart" ${S.players.length !== max ? "disabled" : ""}>START</button>`
     : `<p class="muted">Waiting for the host to start.</p>`;
+  const copy = amHost ? `<button class="btn" data-act="copyLink">COPY INVITE LINK</button>` : "";
   return `<div class="box">
-    <p class="lbl">ROOM CODE</p><div class="code">${esc(roomCode)}</div>
-    <p class="muted" style="text-align:center">Friends open this same page, choose JOIN A ROOM and enter the code.</p>
+    <p class="lbl">ROOM CODE</p>
+    <div class="code">${esc(roomCode)}</div>
+    <p class="muted" style="text-align:center">Send friends the invite link. It opens the join screen with the code filled in.</p>
     <p class="lbl">${S.mode === "teams" ? "2 VS 2" : "1 VS 1"} · ${S.judge === "ai" ? "AI JUDGE" : "PEOPLE JUDGE"} · ${S.rounds} ROUND${S.rounds > 1 ? "S" : ""} EACH</p>
     ${slots}
-    <div class="row" style="margin-top:14px">${start}<button class="btn" data-act="copyLink">COPY INVITE LINK</button><button class="btn ghost" data-act="leave">LEAVE</button></div>
+    <div class="row" style="margin-top:14px">${start}${copy}<button class="btn ghost" data-act="leave">LEAVE</button></div>
   </div>`;
 }
 function hudHTML(){
@@ -333,8 +376,10 @@ function hudHTML(){
     `<div class="hs"><span>${esc(sideName(S, s))}</span><b>${S.score[s] || 0}</b></div>`).join("")}</div>`;
 }
 function voteBtns(id){
-  return `<div class="row"><button class="btn green" data-act="vote" data-p="${id}" data-v="believe">BELIEVE IT</button>
-    <button class="btn pink" data-act="vote" data-p="${id}" data-v="doubt">DOUBT IT</button></div>`;
+  return `<div class="row">
+    <button class="btn green" data-act="vote" data-p="${id}" data-v="believe">BELIEVE IT</button>
+    <button class="btn pink" data-act="vote" data-p="${id}" data-v="doubt">DOUBT IT</button>
+  </div>`;
 }
 function tellHTML(){
   const t = tellerIdx(S), tp = S.players[t];
@@ -344,32 +389,39 @@ function tellHTML(){
     <h2 class="ttl">${esc(tp.name)} IS TELLING</h2>
     ${mine ? `<textarea id="story" maxlength="280" placeholder="Tell a story. Make it convincing..."></textarea>
       <p class="lbl">IS IT TRUE?</p>
-      <div class="row"><button class="btn green" data-act="submit" data-d="straight">IT'S TRUE</button>
-      <button class="btn pink" data-act="submit" data-d="bluff">IT'S A LIE</button></div>`
+      <div class="row">
+        <button class="btn green" data-act="submit" data-d="straight">IT'S TRUE</button>
+        <button class="btn pink" data-act="submit" data-d="bluff">IT'S A LIE</button>
+      </div>`
       : `<p class="muted">Waiting for ${esc(tp.name)} to tell a story...</p>`}
   </div>`;
 }
 function judgingHTML(){
-  return `<div class="box"><p class="lbl">THE AI IS JUDGING</p>
+  return `<div class="box">
+    <p class="lbl">THE AI IS JUDGING</p>
     <div class="claim">\u201C${esc(S.story)}\u201D</div>
-    <p class="blink">JUDGING...</p></div>`;
+    <p class="blink">JUDGING...</p>
+  </div>`;
 }
 function voteHTML(){
   const t = tellerIdx(S), judges = judgesOf(S, t), votes = S.votes || {};
   let controls = "";
   if (!online){
-    const j = judges.find(j => !votes[S.players[j].id]);
-    if (j !== undefined) controls = `<p class="lbl">${esc(S.players[j].name)}, YOUR CALL</p>${voteBtns(S.players[j].id)}`;
+    const next = judges.find(jx => !votes[S.players[jx].id]);
+    if (next !== undefined){
+      controls = `<p class="lbl">${esc(S.players[next].name)}, YOUR CALL</p>${voteBtns(S.players[next].id)}`;
+    }
   } else {
-    const mine = judges.find(j => S.players[j].id === MYID);
+    const mine = judges.find(jx => S.players[jx].id === MYID);
     if (mine !== undefined && !votes[MYID]) controls = voteBtns(MYID);
   }
-  const status = judges.map(j =>
-    `${esc(S.players[j].name)}: ${votes[S.players[j].id] ? "<b>VOTED</b>" : "..."}`).join("&nbsp;&nbsp;&nbsp;");
+  const status = judges.map(jx =>
+    `${esc(S.players[jx].name)}: ${votes[S.players[jx].id] ? "<b>VOTED</b>" : "..."}`).join("&nbsp;&nbsp;&nbsp;");
   return `<div class="box">
     <p class="lbl">ROUND ${roundOf(S)} · ${esc(S.players[t].name)} SAYS</p>
     <div class="claim">\u201C${esc(S.story)}\u201D</div>
-    <p class="lbl">JUDGES</p><p>${status}</p>
+    <p class="lbl">JUDGES</p>
+    <p>${status}</p>
     ${controls || `<p class="muted">Waiting for the judges...</p>`}
   </div>`;
 }
@@ -430,12 +482,13 @@ function render(){
 $("#app").addEventListener("click", async e => {
   const b = e.target.closest("[data-act]");
   if (!b || busy) return;
-  busy = true; notice = "";
+  busy = true;
+  notice = "";
   try {
     const fn = H[b.dataset.act];
     if (fn) await fn(b.dataset);
   } catch (err) {
-    notice = "Something went wrong. Try again.";
+    notice = "Something went wrong: " + (err && err.message ? err.message : "try again");
   } finally {
     busy = false;
     render();
@@ -443,8 +496,6 @@ $("#app").addEventListener("click", async e => {
 });
 
 render();
-  const prefill = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
-if (prefill) view = "join";
 </script>
 </body>
 </html>
