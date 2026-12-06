@@ -321,7 +321,7 @@ function lobbyHTML(){
     <p class="muted" style="text-align:center">Friends open this same page, choose JOIN A ROOM and enter the code.</p>
     <p class="lbl">${S.mode === "teams" ? "2 VS 2" : "1 VS 1"} · ${S.judge === "ai" ? "AI JUDGE" : "PEOPLE JUDGE"} · ${S.rounds} ROUND${S.rounds > 1 ? "S" : ""} EACH</p>
     ${slots}
-    <div class="row" style="margin-top:14px">${start}<button class="btn ghost" data-act="leave">LEAVE</button></div>
+    <div class="row" style="margin-top:14px">${start}<button class="btn" data-act="copyLink">COPY INVITE LINK</button><button class="btn ghost" data-act="leave">LEAVE</button></div>
   </div>`;
 }
 function hudHTML(){
