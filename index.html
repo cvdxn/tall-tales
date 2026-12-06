@@ -223,14 +223,19 @@ const H = {
     connect();
   },
 
-  async copyLink(){
+   async copyLink(){
     const url = location.origin + location.pathname + "?room=" + roomCode;
-    try {
-      await navigator.clipboard.writeText(url);
-      notice = "Invite link copied. Send it to your friends.";
-    } catch (e) {
-      notice = "Copy this link: " + url;
-    }
+    const box = document.createElement("textarea");
+    box.value = url;
+    box.setAttribute("readonly", "");
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.appendChild(box);
+    box.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    box.remove();
+    notice = ok ? "Invite link copied." : "Couldn't copy automatically. Tap the link box and copy it.";
   },
 
   async hostStart(){
@@ -357,6 +362,24 @@ function lobbyHTML(){
     const p = S.players[i];
     const team = p && S.mode === "teams" ? (p.team === 0 ? " [ALPHA]" : " [BETA]") : "";
     slots += `<div class="slot ${p ? "on" : ""}">${p ? esc(p.name) + esc(team) : "waiting for player..."}</div>`;
+  }
+  const start = amHost
+    ? `<button class="btn" data-act="hostStart" ${S.players.length !== max ? "disabled" : ""}>START</button>`
+    : `<p class="muted">Waiting for the host to start.</p>`;
+  const inviteUrl = location.origin + location.pathname + "?room=" + roomCode;
+  const invite = amHost ? `
+    <p class="lbl">INVITE LINK</p>
+    <input readonly value="${esc(inviteUrl)}" onclick="this.select()">
+    <div class="row"><button class="btn" data-act="copyLink">COPY INVITE LINK</button></div>` : "";
+  return `<div class="box">
+    <p class="lbl">ROOM CODE</p>
+    <div class="code">${esc(roomCode)}</div>
+    <p class="lbl">${S.mode === "teams" ? "2 VS 2" : "1 VS 1"} · ${S.judge === "ai" ? "AI JUDGE" : "PEOPLE JUDGE"} · ${S.rounds} ROUND${S.rounds > 1 ? "S" : ""} EACH</p>
+    ${slots}
+    ${invite}
+    <div class="row" style="margin-top:14px">${start}<button class="btn ghost" data-act="leave">LEAVE</button></div>
+  </div>`;
+}
   }
   const start = amHost
     ? `<button class="btn" data-act="hostStart" ${S.players.length !== max ? "disabled" : ""}>START</button>`
